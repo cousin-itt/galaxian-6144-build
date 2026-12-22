@@ -1,0 +1,87 @@
+name: Build Galaxian 6.144 MHz
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CORE_COMMIT: e6b4dc5
+  QUARTUS_IMAGE: theypsilon/quartus-lite-c5:17.0.2
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Get core source
+        run: |
+          git clone https://github.com/MiSTer-devel/Arcade-Galaxian_MiSTer.git core
+          git -C core checkout "$CORE_COMMIT"
+
+      # galaxian-6.144MHz.patch, gzip + base64 so line endings survive.
+      # The next step prints it in full.
+      - name: Unpack patch
+        run: |
+          base64 -d <<'EOF' | gunzip > galaxian.patch
+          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
+          PKMEGzoaAAA=
+          EOF
+          cat galaxian.patch
+
+      - name: Apply patch
+        run: |
+          git -C core apply --verbose ../galaxian.patch
+          git -C core diff --stat
+
+      - name: Compile
+        run: |
+          docker run --rm -v "$PWD/core:/project" -w /project "$QUARTUS_IMAGE" \
+            /opt/intelFPGA_lite/quartus/bin/quartus_sh --flow compile Arcade-Galaxian.qpf
+
+      - name: Timing check
+        run: |
+          f=core/output_files/Arcade-Galaxian.sta.summary
+          cat "$f"
+          if grep -Eq '^Slack *: *-' "$f"; then
+            echo "::warning::Negative slack: timing not met"
+          else
+            echo "Timing met"
+          fi
+
+      - name: Name the core
+        run: |
+          mkdir out
+          cp core/output_files/Arcade-Galaxian.rbf "out/Galaxian_$(date +%Y%m%d).rbf"
+          cp core/output_files/*.summary out/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Galaxian-6.144MHz
+          path: out/
+          if-no-files-found: error
