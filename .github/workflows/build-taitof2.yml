@@ -1,0 +1,76 @@
+name: Build Taito F2 rotary saturate fix
+
+on:
+  push:
+    paths:
+      - .github/workflows/build-taitof2.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CORE_COMMIT: 9438df98f1ea826c5398db43587992def0124603
+  QUARTUS_IMAGE: theypsilon/quartus-lite-c5:17.0.2
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - name: Get core source
+        run: |
+          git clone https://github.com/MiSTer-devel/Arcade-TaitoF2_MiSTer.git core
+          git -C core checkout "$CORE_COMMIT"
+
+      # tc0220ioc-rotary-saturate.patch, gzip + base64 so line endings survive.
+      # Stops the Cameltry dial count wrapping past +/-127 (maze reverses on fast spins).
+      # The next step prints it in full.
+      - name: Unpack patch
+        run: |
+          base64 -d <<'EOF' | gunzip > taitof2.patch
+          H4sIAAAAAAACA41UwW7aQBA9l6+YQ5Vg2QbbECCQtEiV6LE9tKcoQrv2YKw4a8u7DqKEfntnjTfYQKpYSKxn37x5M2/XrusC6xcq
+          7avQCwIvycKefPkUeMHI9QM3GIA/md4EU2/UGw5Gt7dBMBiD7dHTsW0b+AdTJwNvMhwMvTp1Pgd3MHL8Edj0NxjCfN6BTVIg/MEi
+          W7IlRjHCff0GV/C3jucFvsyaUN6C8jcoN9ACY3jwb6beI+QsilJcMses+Kxjd+x+H36tEb79/E1gFklAFq4hzEqhsAAmYZdmG+Bb
+          hQ6Y1R66EhHCvFxGTLFlIoB+i4AGYDkVpcyAie2BBrJSySRCoLlMej0/GOtK4RolKKocs2ekltS6etsUmYhBJrHowQ8RIrCKrwKt
+          SU0pMQJW9QurlMXQNVLDFFlBmzmtJXvOU7QcWqiyYAqJmynTVcWoSGFVh1J0T9SBVDQAyFaQolIJyUgU6WF5D75TeXngEPhCBVRW
+          hgfBWklFWKl5QsyrcFYkcSJYCqsC0S1KITRhLaDXsbUxtatVS/fgOcZTE6j8WZUiVEkmgJUqe2YqCY2hRaZYsV2Smd1E5KUycRaG
+          DtSRsQ5E5pWmYREp0JNmMTHV/T/4I42T9Z6k4p8PW90dsRHvo6Np9xbYx53d7S56GD/u9w5Ee8ObrOhs0JiurojmC/jjaxmR4xZZ
+          Tk4I8EfXa88bLy7B7+iEHPCTFn6xmHg1vo7KQ6sURBGZCdG0gKUbtpXL1Qrm3TyT1e0I0ycLOJIdHU0BjcsEd+aWzRp7vL3HG1ob
+          F9Rq+Udg/xTHmzjexMGhmkYaF7lsidSPubE6aQe7yc5g66kfX7V7+9lZJj/N5O1M3s6kWQKmEpu6EhEaXe4lXc2JwFdtV+TB9A2i
+          D8yHpLuXpDfHeE7OT8nf7c6+pLxxff7fw1Gt07L8tfm5ts6r8EtV3m3mKLv9HXhtfumtU6dOTszZET3ZP51BJWLW+QdGZ/NbBwcA
+          AA==
+          EOF
+          cat taitof2.patch
+
+      - name: Apply patch
+        run: |
+          git -C core apply --verbose ../taitof2.patch
+          git -C core diff --stat
+
+      - name: Compile
+        run: |
+          docker run --rm -v "$PWD/core:/project" -w /project "$QUARTUS_IMAGE" \
+            /opt/intelFPGA_lite/quartus/bin/quartus_sh --flow compile Arcade-TaitoF2.qpf -c Arcade-TaitoF2
+
+      - name: Timing check
+        run: |
+          f=core/output_files/Arcade-TaitoF2.sta.summary
+          cat "$f"
+          if grep -Eq '^Slack *: *-' "$f"; then
+            echo "::warning::Negative slack: timing not met"
+          else
+            echo "Timing met"
+          fi
+
+      - name: Name the core
+        run: |
+          mkdir out
+          cp core/output_files/Arcade-TaitoF2.rbf "out/TaitoF2_$(date +%Y%m%d).rbf"
+          cp core/output_files/*.summary out/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TaitoF2-rotary-saturate
+          path: out/
+          if-no-files-found: error
