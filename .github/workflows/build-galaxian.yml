@@ -2,6 +2,8 @@ name: Build Galaxian 6.144 MHz
 
 on:
   push:
+    paths:
+      - .github/workflows/build-galaxian.yml
   workflow_dispatch:
 
 permissions:
