@@ -1,0 +1,73 @@
+name: Build Phoenix score line fix
+
+on:
+  push:
+    paths:
+      - .github/workflows/build-phoenix.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CORE_COMMIT: 17edc4cf319f572d01d1339b8d0e93463c310516
+  QUARTUS_IMAGE: theypsilon/quartus-lite-c5:17.0.2
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Get core source
+        run: |
+          git clone https://github.com/MiSTer-devel/Arcade-Phoenix_MiSTer.git core
+          git -C core checkout "$CORE_COMMIT"
+
+      # phoenix-score-line-fix.patch, gzip + base64 so line endings survive.
+      # The next step prints it in full.
+      - name: Unpack patch
+        run: |
+          base64 -d <<'EOF' | gunzip > phoenix.patch
+          H4sIAAAAAAACA22S226CQBCGryXxHSZp0q7iIkfRWJv2DfoGhD0AGw2YhVIfv8tgBdEL
+          MrP/fPzMziBUlgGluWogXX9pngpJv4tKluri1C2wR81SpZAXyMJIpkI4Dt9uszRm4Lnu
+          JgwtSukzJ8u27adun59AgyBaxWD3wQi/SkvITuoMB3D3Vn9ulZBVoqsmbaTYzy2ouZay
+          vCqTE3GWi46ZWzTFTyb4+gvxg91qs4CxOLfsCRNtHhkg5pk5yxW6Yte7GLvGYIRzf6n/
+          2NFcJmd1IRxdFit06O9R1KSo75S2Ji0q9MawU1oeE5aTPuuK9qSYjYuDF0qkHSpYTH+E
+          qpJaniRviNvpYrx+3ZzW1+adthBmXRPluvrYzWIeuI6zEVEYROH96qfv9IufqjhAz8cB
+          YugGqCsu6xqYzFVp+p2NLwPvB+iz/VC6DaGr/h90rsUjw8YMOyJDZzOVQcHL5uPg7Xxo
+          ClmaCaM4MjN/4Zv71leN7dVXd346Z4lnRgmvmLom3Y+YfGD8gfHvGDYw3sB4hvkDzW4p
+          G5wDAAA=
+          EOF
+          cat phoenix.patch
+
+      - name: Apply patch
+        run: |
+          git -C core apply --verbose ../phoenix.patch
+          git -C core diff --stat
+
+      - name: Compile
+        run: |
+          docker run --rm -v "$PWD/core:/project" -w /project "$QUARTUS_IMAGE" \
+            /opt/intelFPGA_lite/quartus/bin/quartus_sh --flow compile Arcade-Phoenix.qpf
+
+      - name: Timing check
+        run: |
+          f=core/output_files/Arcade-Phoenix.sta.summary
+          cat "$f"
+          if grep -Eq '^Slack *: *-' "$f"; then
+            echo "::warning::Negative slack: timing not met"
+          else
+            echo "Timing met"
+          fi
+
+      - name: Name the core
+        run: |
+          mkdir out
+          cp core/output_files/Arcade-Phoenix.rbf "out/Phoenix_$(date +%Y%m%d).rbf"
+          cp core/output_files/*.summary out/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Phoenix-score-line-fix
+          path: out/
+          if-no-files-found: error
