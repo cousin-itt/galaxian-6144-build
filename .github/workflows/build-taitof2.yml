@@ -11,6 +11,8 @@ permissions:
 
 env:
   CORE_COMMIT: 9438df98f1ea826c5398db43587992def0124603
+  # "false" builds the unpatched core, for comparing timing results.
+  APPLY_PATCH: "false"
   QUARTUS_IMAGE: theypsilon/quartus-lite-c5:17.0.2
 
 jobs:
@@ -44,6 +46,7 @@ jobs:
           cat taitof2.patch
 
       - name: Apply patch
+        if: env.APPLY_PATCH == 'true'
         run: |
           git -C core apply --verbose ../taitof2.patch
           git -C core diff --stat
@@ -71,6 +74,6 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: TaitoF2-rotary-saturate
+          name: ${{ env.APPLY_PATCH == 'true' && 'TaitoF2-rotary-saturate' || 'TaitoF2-unpatched-baseline' }}
           path: out/
           if-no-files-found: error
